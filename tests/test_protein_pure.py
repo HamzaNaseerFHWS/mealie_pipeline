@@ -94,7 +94,7 @@ def test_optional_garnish_and_to_serve_lines_do_not_count(line):
 
 
 def test_a_protein_in_the_name_counts_even_when_its_line_is_optional():
-    assert list(detect(RecipeText("Egg Fried Rice", ["2 eggs (optional)"]), RULES)) == ["Egg"]
+    assert list(detect(RecipeText("Egg Fried Rice", ["2 eggs (optional)"]), RULES)) == ["Eggs"]
 
 
 def test_an_existing_dessert_tag_drops_egg_and_cheese_but_not_meat():

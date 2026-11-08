@@ -1,7 +1,7 @@
 # 20: Which existing tags do we keep, and which new tags does the collection need?
 
 Type: grilling
-Status: deferred
+Status: resolved
 Blocked by: 13
 Mode: HITL
 
@@ -45,7 +45,14 @@ Never answer on the user's behalf.
 
 ## Answer
 
-_pending_
+Resolved 2026-11-09 with the user as part 1 of implementation ticket 40 (76 tags in Mealie at the time).
+
+- **Cuisine**: country tag plus region tag(s); fusion dishes get every cuisine, their regions and `Fusion`. Countries: Indian, Pakistani, Chinese, Korean, Japanese, Thai, Arabic, Turkish, Italian, Spanish, French, German, Mexican, American. Regions: South Asia, East Asia, South East Asia, Arabic (= Middle East), Mediterranean, Europe, North America, Latin American, African. `Asian` and `Western` stay as broad tags for whole-region dishes. New: Pakistani, Turkish, Chinese, Korean, Japanese, Thai, South Asia, East Asia, South East Asia, Europe, North America. See `config/cuisine_tags.yaml`.
+- **Meal**: Breakfast (exists), Lunch, Dinner (new); several allowed; none for desserts, drinks, snacks. See `config/meal_tags.yaml`.
+- **Protein**: the ticket 25 list, with `Egg` renamed `Eggs` (matches Mealie); Salmon is covered by `Fish`, old recipes included.
+- **Tidy-up (user, in Mealie)**: delete or merge `Choclate`, `PIckle`, the one-off recipe tags (Lemon Chicken Orzo Soup, Chicken Soup With Orzo, Rice Paper Hacks, ...), the ingredient-line leftovers (Tsp Red Chilli Powder, Water As Required, Salt As Per Taste, Haldi Powder, Fresh Harra Dhanniya, ...) and `Salmon` once recipes carry `Fish`.
+- **Creation method**: the pipeline creates the approved tags itself (extends the Protein Tag exception).
+- **Rule Tags**: none new; cuisine and meal are LLM choices limited to the approved lists, protein stays keyword plus LLM.
 
 When resolved, the Answer must contain:
 - the **final tag list**, grouped by dimension, marking which are existing and which are new

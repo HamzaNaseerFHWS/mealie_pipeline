@@ -178,15 +178,15 @@ def test_a_second_apply_makes_no_writes(world: ProteinWorld, mixed):
 def test_an_override_removing_a_proposed_tag_wins_and_is_kept(world: ProteinWorld, mixed):
     world.invoke("tags", "protein")
     set_override(world, mixed["dal"], "-Lentils")
-    set_override(world, mixed["cake"], "+Egg")
+    set_override(world, mixed["cake"], "+Eggs")
 
     world.invoke("tags", "protein", "--apply")
 
     assert tags_of(world, mixed["dal"]) == []
-    assert tags_of(world, mixed["cake"]) == ["Dessert", "Egg"]
+    assert tags_of(world, mixed["cake"]) == ["Dessert", "Eggs"]
     report = rows(world)
     assert report[mixed["dal"]]["override"] == "-Lentils"  # still there for the next run
-    assert report[mixed["cake"]]["override"] == "+Egg"
+    assert report[mixed["cake"]]["override"] == "+Eggs"
 
 
 def test_block_keeps_a_recipe_free_of_protein_tags(world: ProteinWorld, mixed):

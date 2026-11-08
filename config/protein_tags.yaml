@@ -15,7 +15,7 @@ tags:
   Seafood: [shrimp, prawn, jhinga, jheenga, crab, squid, calamari, mussel, clam, scallop, lobster, octopus, garnele*, krabbe*, muschel*, tintenfisch*]
   Turkey: [turkey, turkey bacon, turkey sausage, pute*, truthahn]
   Pork: [pork, bacon, ham, prosciutto, pancetta, chorizo, sausage, salami, schwein*, schinken, speck, würstchen, wurst, bratwurst]
-  Egg: [egg, anda, anday, ande, ei, eier]
+  Eggs: [egg, anda, anday, ande, ei, eier]
   Tofu: [tofu, tempeh, seitan]
   Paneer: [paneer]
   Cheese: [cheese, goat cheese, cream cheese, halloumi, mozzarella, cheddar, feta, käse*]
@@ -86,4 +86,4 @@ not_main:
 sweet:
   tags: [dessert, desserts, cake, cakes, baking, baked goods, sweets, sweet, cookies, drink, drinks, beverage, beverages, breakfast pastry]
   words: [cake, cupcake, cheesecake, cookie, brownie, muffin, pudding, kheer, halwa, kuchen*, torte, tart, dessert, ice cream, pancake, waffle, crepe, bread, loaf, biscuit, donut, doughnut, mithai, barfi, ladoo, laddu, custard, mousse, tiramisu, plätzchen, keks*, gebäck, lassi, smoothie, shake, milkshake, chai, tea, coffee, juice, lemonade]
-  skip: [Egg, Cheese, Paneer]
+  skip: [Eggs, Cheese, Paneer]

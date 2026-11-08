@@ -1,0 +1,34 @@
+# Cuisine Tags (ticket 40): the approved cuisine tags and the region tags that go with them.
+# A recipe gets its country tag(s) AND each country's region tag(s). A fusion dish gets every
+# cuisine that applies, their regions, and `Fusion`. The pipeline may create tags named here
+# (the approved exception, like Protein Tags); it never creates any other cuisine.
+# Agreed with the user on 2026-11-09. Tag names match the existing Mealie tags where one exists.
+
+# country tag -> its region tag(s)
+countries:
+  Indian: [South Asia]
+  Pakistani: [South Asia]
+  Chinese: [East Asia]
+  Korean: [East Asia]
+  Japanese: [East Asia]
+  Thai: [South East Asia]
+  Arabic: [Arabic]            # Arabic is itself the Middle East region tag (no separate "Middle East")
+  Turkish: [Arabic]           # TO CONFIRM: Turkish dishes also get the Middle East tag (Arabic)
+  Italian: [Mediterranean, Europe]
+  Spanish: [Mediterranean, Europe]
+  French: [Europe]
+  German: [Europe]
+  Mexican: [Latin American]
+  American: [North America]
+
+# Region tags (new ones are created on first use). `Arabic`, `Mediterranean`, `Latin American` and
+# `African` already exist in Mealie.
+regions: [South Asia, East Asia, South East Asia, Arabic, Mediterranean, Europe, North America, Latin American, African]
+
+# Broad tags that already exist. Used only when a dish belongs to a whole region and not to one
+# country (e.g. a general "Asian street food" video). They are never added next to a country tag
+# of the same region.
+broad: [Asian, Western]
+
+# Added next to the cuisines of a fusion dish (two or more cuisines).
+fusion_tag: Fusion

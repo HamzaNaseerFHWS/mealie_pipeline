@@ -1,0 +1,8 @@
+# Meal Tags (ticket 40): when in the day a recipe is eaten. A recipe may have more than one
+# (a dish for both lunch and dinner). Desserts, drinks and snacks get none.
+# The pipeline may create these three tags (the approved exception). Agreed 2026-11-09.
+
+tags: [Breakfast, Lunch, Dinner]
+
+# A recipe with one of these existing tags, or whose LLM classification is one of these, gets no meal tag.
+none_for: [Dessert, Drink, Snack, Cake, Cheesecake, Sauce, Marinade, Appetizer]

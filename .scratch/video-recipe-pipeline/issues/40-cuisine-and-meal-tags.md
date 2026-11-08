@@ -35,7 +35,7 @@ Today cuisine and meal type are only part of the LLM's loose "pick 1 to 6 existi
 
 **Read first:** tickets 10 and 25, wayfinder 20, `protein_backfill.py`, `Pipeline._choose_tags`, `prompts/extract.md`.
 
-- [ ] Part 1 is agreed with the user and recorded in the two config files.
+- [x] Part 1 is agreed with the user and recorded in the two config files.
 - [ ] Table-tested (fake Mealie, fake LLM): fusion gets two cuisines; a vegetarian curry gets a plant protein; a dessert gets no meal tag; a dish can get lunch + dinner; a missing approved tag is created, a non-approved one is not.
 - [ ] A new recipe always ends with at least one cuisine and a protein where one applies, even when 6 other tags compete.
 - [ ] `mp tags enrich` dry run writes the CSV and changes nothing in Mealie; `--apply` twice makes no writes the second time.
