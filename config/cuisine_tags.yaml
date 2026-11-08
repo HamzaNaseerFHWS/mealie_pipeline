@@ -32,3 +32,6 @@ broad: [Asian, Western]
 
 # Added next to the cuisines of a fusion dish (two or more cuisines).
 fusion_tag: Fusion
+
+# Tags the pipeline never removes from a recipe, whatever the backfill decides.
+protected: [Wild]

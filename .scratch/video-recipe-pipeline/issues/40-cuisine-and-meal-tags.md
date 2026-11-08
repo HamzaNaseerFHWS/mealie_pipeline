@@ -27,7 +27,7 @@ Today cuisine and meal type are only part of the LLM's loose "pick 1 to 6 existi
 
 - Generalise `mp tags protein` into `mp tags enrich [--apply]` (keep `mp tags protein` working). Dry run by default: `reports/enrich_tags.csv` with current tags, proposed cuisine/protein/meal tags and an `override` column that wins and is kept across runs.
 - Cuisine and meal type come from batched `fast`-tier LLM calls (about 20 recipes per call, name + ingredients + a step excerpt), restricted to the approved lists.
-- `--apply` creates missing approved tags, then PATCHes current tags plus new ones. Never removes a tag. Idempotent. Locked recipes and failures are listed; one failure never stops the run.
+- `--apply` creates missing approved tags, then PATCHes current tags plus new ones. **It may also remove obsolete tags (user decision 2026-11-09):** `Salmon` once the recipe has `Fish`, `Fusion` when the recipe is not fusion, and a broad `Asian`/`Western` when a country tag of that region is added. The tags in the `protected` list of `config/cuisine_tags.yaml` (`Wild`) are never removed, and each removal is a column in the CSV the user can block. Idempotent. Locked recipes and failures are listed; one failure never stops the run.
 
 **Blocked by:** 25
 
@@ -41,3 +41,7 @@ Today cuisine and meal type are only part of the LLM's loose "pick 1 to 6 existi
 - [ ] `mp tags enrich` dry run writes the CSV and changes nothing in Mealie; `--apply` twice makes no writes the second time.
 - [ ] `mp doctor` reports approved tags that are missing from Mealie.
 - [ ] ruff, ruff format, pyright and pytest all pass.
+
+## Comments
+
+- 2026-11-09, part 1 done (config files, wayfinder 20 resolved, `Egg` renamed `Eggs`). In Mealie, with the user's permission, deleted 13 junk tags (8 unused: Chicken Soup With Orzo, Choclate, Fresh Harra Dhanniya, Lemon Chicken Orzo Soup, Lemon Chicken Soup, Salt As Per Taste, Tsp Red Chilli Powder, Tsp Sookha Dhaniya Powder; 5 used by 14 recipes that all keep other tags: Orzo Soup, Rice Paper Hacks, Water As Required, Haldi Powder, Oil) and renamed PIckle to Pickle. `Wild` is protected. Mealie has 1356 recipes, so the backfill is large.
