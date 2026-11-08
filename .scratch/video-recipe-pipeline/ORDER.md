@@ -57,3 +57,5 @@ After Phase B, re-run the list's recipes so they pick up the better parsing and 
 34. `33-inbox-drain-worker`: Telegram links run through the pipeline and the bot reports back
 35. `31-pipeline-docker-image-and-compose`: separate compose project with the inbox bot and the pipeline (Mealie's compose stays untouched)
 36. `32-claude-login-in-container`: spike with the user; do it right after 31, because the Docker plan depends on it
+
+37. `40-cuisine-and-meal-tags`: cuisine (fusion = several), main protein (plant fallback) and meal-type tags on every recipe, plus a backfill for existing ones. Starts with a short session with the user to agree the tag names.
