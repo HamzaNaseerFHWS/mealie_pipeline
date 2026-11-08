@@ -36,6 +36,7 @@ from mealie_pipeline.classify import (
     write_classification_csv,
 )
 from mealie_pipeline.creators import CreatorRegistry, creator_handle
+from mealie_pipeline.cuisine import CuisineRules, MealRules
 from mealie_pipeline.errors import MealieError, MealieHttpError, MealieUnreachableError
 from mealie_pipeline.existing_links import build_link_set
 from mealie_pipeline.find import single_recipe
@@ -207,6 +208,10 @@ class Pipeline:
         self.proteins = ProteinRules.load(proteins) if proteins.is_file() else None
         tag_rules = workspace / "config" / "tag_rules.yaml"
         self.tag_rules = TagRules.load(tag_rules) if tag_rules.is_file() else None
+        cuisines = workspace / "config" / "cuisine_tags.yaml"
+        self.cuisine = CuisineRules.load(cuisines) if cuisines.is_file() else None
+        meals = workspace / "config" / "meal_tags.yaml"
+        self.meal_rules = MealRules.load(meals) if meals.is_file() else None
 
     # -- public ---------------------------------------------------------------------------
 
@@ -480,6 +485,14 @@ class Pipeline:
         with contextlib.suppress(OSError):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(sorted(names), ensure_ascii=False), encoding="utf-8")
+
+    def _schema(self, tags: list[str]) -> dict[str, Any]:
+        return extraction_schema(
+            tags,
+            cuisines=self.cuisine.choices() if self.cuisine else None,
+            meals=self.meal_rules.tags if self.meal_rules else None,
+            proteins=list(self.proteins.tags) if self.proteins else None,
+        )
 
     def _allowed_tags(self) -> list[str]:
         """The tag names extract may choose from: Mealie's, or the last ones seen when Mealie is down."""
@@ -999,13 +1012,13 @@ class Pipeline:
                 "\nYour previous extraction of this video failed verification. Fix these problems, "
                 "using only what the sources say:\n" + "\n".join(f"- {f}" for f in findings) + "\n"
             )
-        raw = self.a.llm.complete("extract", prompt, extraction_schema(tags), tier)
+        raw = self.a.llm.complete("extract", prompt, self._schema(tags), tier)
         recipe = ExtractedRecipe.model_validate(raw)
         if problems := script_problems(recipe):  # one retry with the problem stated, then review
             retry = prompt + "\nYour previous extraction used the wrong script. Fix these problems:\n"
             retry += "\n".join(f"- {p}" for p in problems) + "\n"
             recipe = ExtractedRecipe.model_validate(
-                self.a.llm.complete("extract", retry, extraction_schema(tags), tier)
+                self.a.llm.complete("extract", retry, self._schema(tags), tier)
             )
             if problems := script_problems(recipe):
                 raise NeedsReview("wrong script after one retry: " + "; ".join(problems))
@@ -1557,13 +1570,16 @@ class Pipeline:
         )
         # Rule Tags (config rules, then Protein Tags) only name tags that exist in Mealie; `mp doctor`
         # reports the rest, and `mp tags protein --apply` is what creates Protein Tags.
-        wanted = (rule_tags(facts, self.tag_rules) if self.tag_rules else []) + self._protein_tags(recipe)
+        wanted = rule_tags(facts, self.tag_rules) if self.tag_rules else []
         kind = recipe_kind(part.extracted)
         if kind == "stub":  # the platform and the Creator, when Mealie has such tags
             video = self.store.video(part.video_key)
             meta = video_meta(video)
             wanted += [video.platform, creator_handle(meta), meta.uploader]
         rules = [e for name in wanted if name and (e := match_existing(name, names)) is not None]
+        dimension = self._dimension_keys()  # cuisine, meal and protein tags come from their own fields
+        rules = [t for t in rules if tag_key(t) not in dimension]
+        llm = [t for t in llm if tag_key(t) not in dimension]
         chosen = choose(
             rules, llm, max_tags=len(rules) + len(llm)
         )  # capped below, once contradictions free slots
@@ -1573,27 +1589,67 @@ class Pipeline:
                 if report is not None:
                     report.warnings.append(f"{part.item_key}: removed tag {tag!r}: the recipe has {food}")
         room = MAX_TAGS - (1 if kind in KIND_TAGS else 0)
-        tags = [
-            {"id": by_key[tag_key(t)].id, "name": by_key[tag_key(t)].name, "slug": by_key[tag_key(t)].slug}
-            for t in dict.fromkeys(chosen)
-        ][:room]
+        general = [t for t in dict.fromkeys(chosen)][:room]
+        context = [*general, *(c.tag for c in recipe.tag_choices)]
+        structured = [
+            self._approved_tag(n, create=report is not None) for n in self._structured_names(recipe, context)
+        ]
+        tags: list[dict[str, Any]] = []
+        for entry in [
+            *structured,
+            *(
+                {
+                    "id": by_key[tag_key(t)].id,
+                    "name": by_key[tag_key(t)].name,
+                    "slug": by_key[tag_key(t)].slug,
+                }
+                for t in general
+            ),
+        ]:
+            if all(entry["name"].casefold() != t["name"].casefold() for t in tags):
+                tags.append(entry)
         if kind in KIND_TAGS:
             kind_tag = self._kind_tag(kind, create=report is not None)
-            tags = [t for t in tags if t["name"].casefold() != kind_tag["name"].casefold()][:room] + [
-                kind_tag
-            ]
+            tags = [t for t in tags if t["name"].casefold() != kind_tag["name"].casefold()] + [kind_tag]
         return tags
 
-    def _kind_tag(self, kind: RecipeKind, *, create: bool) -> dict[str, Any]:
-        """`partial-recipe` or `link-only`: with the review tag, the only tags the pipeline creates."""
-        name = KIND_TAGS[kind]
-        existing = next((t for t in self.catalog.tags if t.name.casefold() == name.casefold()), None)
+    def _dimension_keys(self) -> set[str]:
+        keys: set[str] = set()
+        if self.cuisine:
+            keys |= self.cuisine.dimension_keys()
+        if self.meal_rules:
+            keys |= {tag_key(t) for t in self.meal_rules.tags}
+        if self.proteins:
+            keys |= {tag_key(t) for t in self.proteins.tags}
+        return keys
+
+    def _structured_names(self, recipe: ExtractedRecipe, context: list[str]) -> list[str]:
+        """Protein (keywords first, then the extraction's own answer), cuisine with regions and meal tags."""
+        names: list[str] = []
+        if self.proteins:
+            found = self._protein_tags(recipe) or [
+                p for n in recipe.main_proteins if (p := self.proteins.canonical(n)) is not None
+            ]
+            names += found
+        if self.cuisine:
+            names += self.cuisine.expand(recipe.cuisines)
+        if self.meal_rules:
+            names += self.meal_rules.apply(recipe.meals, context)
+        return list(dict.fromkeys(names))
+
+    def _approved_tag(self, name: str, *, create: bool) -> dict[str, Any]:
+        """A tag from an approved list: used when Mealie has it, created (not in a dry run) when not."""
+        existing = next((t for t in self.catalog.tags if tag_key(t.name) == tag_key(name)), None)
         if existing is None and not create:
             return {"id": "", "name": name, "slug": ""}
         if existing is None:
             existing = self.a.mealie.create_tag(name)
             self.catalog.tags.append(existing)
         return {"id": existing.id, "name": existing.name, "slug": existing.slug}
+
+    def _kind_tag(self, kind: RecipeKind, *, create: bool) -> dict[str, Any]:
+        """`partial-recipe` or `link-only`: with the review tag, the only tags the pipeline creates."""
+        return self._approved_tag(KIND_TAGS[kind], create=create)
 
     def _suggest_tag(self, name: str, video_key: str) -> None:
         """A tag the LLM chose that Mealie does not have goes to `reports/suggested_tags.csv`, once."""

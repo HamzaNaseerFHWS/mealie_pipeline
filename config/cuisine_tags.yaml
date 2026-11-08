@@ -25,13 +25,19 @@ countries:
 # `African` already exist in Mealie.
 regions: [South Asia, East Asia, South East Asia, Arabic, Mediterranean, Europe, North America, Latin American, African]
 
-# Broad tags that already exist. Used only when a dish belongs to a whole region and not to one
-# country (e.g. a general "Asian street food" video). They are never added next to a country tag
-# of the same region.
-broad: [Asian, Western]
+# Broad tags that already exist, with the regions they cover. Used only when a dish belongs to a whole
+# region and not to one country (e.g. a general "Asian street food" video). The backfill removes a
+# broad tag once a country of one of its regions is on the recipe.
+broad:
+  Asian: [South Asia, East Asia, South East Asia]
+  Western: [Europe, North America]
 
 # Added next to the cuisines of a fusion dish (two or more cuisines).
 fusion_tag: Fusion
+
+# Obsolete tag -> the tag that replaces it. The backfill removes the obsolete tag from a recipe that has
+# the replacement (user decision 2026-11-09: Salmon recipes carry Fish).
+obsolete: {Salmon: Fish}
 
 # Tags the pipeline never removes from a recipe, whatever the backfill decides.
 protected: [Wild]

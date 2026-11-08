@@ -32,8 +32,17 @@ Rules:
 9. `language` is `en`, `de`, `ur` or `hi`: the language the recipe is spoken or written in.
 10. Times are whole minutes and only when the source states or clearly implies them; otherwise null.
 11. `tag_choices`: pick 1 to 6 tags from the allowed tag names in the schema, each with a one-line
-    reason. Choose only names that exist in the list. Prefer the most specific tags (cuisine, meal type,
-    main ingredient, diet). Never invent a tag.
+    reason. Choose only names that exist in the list. Prefer the most specific tags (dish type, main
+    ingredient, diet). Never invent a tag. Cuisine, meal and protein have their own fields below; do
+    not repeat them here.
+    - `cuisines`: every cuisine the dish belongs to, from the allowed names. Usually one; a fusion dish
+      names each of its cuisines (for example Indian and Italian for a butter chicken pizza). Use a
+      broad name such as Asian only when the dish belongs to a whole region and not to one country.
+    - `meals`: when the dish is eaten, from the allowed names: Breakfast, Lunch, Dinner. Several are
+      fine (a soup for lunch and dinner). Leave it empty for desserts, drinks, snacks and sauces.
+    - `main_proteins`: what the dish is built around, from the allowed names. For a vegetarian dish
+      name the closest plant protein (tofu, chickpeas, lentils, beans, paneer, soy chunks). Leave it
+      empty when there is none, such as in desserts and drinks.
 12. `missing_info`: list anything a cook would need that the sources do not say (for example "oven
     temperature"). Do not guess it.
 13. `llm_parse`: for every ingredient, split its English `line` into parts. `quantity` is the amount as

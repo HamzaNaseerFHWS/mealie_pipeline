@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from mealie_pipeline.adapters import Adapters
+from mealie_pipeline.cuisine import CuisineRules, MealRules
 from mealie_pipeline.errors import MealieAuthError, MealieError, MealieUnreachableError
 from mealie_pipeline.sessions import (
     SessionStatus,
@@ -211,7 +212,8 @@ def _mealie(
         return checks + [Check("fail", "Mealie catalog", str(err), "check the token's permissions")]
     counts = f"{len(catalog.tags)} tags, {len(catalog.foods)} foods, {len(catalog.units)} units"
     checks.append(Check("ok", "Mealie catalog", counts))
-    return checks + _tag_rules(workspace, [t.name for t in catalog.tags])
+    existing = [t.name for t in catalog.tags]
+    return checks + _tag_rules(workspace, existing) + _approved_tags(workspace, existing)
 
 
 def _tag_rules(workspace: Path | None, existing: list[str]) -> list[Check]:
@@ -224,6 +226,30 @@ def _tag_rules(workspace: Path | None, existing: list[str]) -> list[Check]:
         return [Check("ok", "Tag rules", "every rule names an existing tag")]
     noun = "rule names a tag" if len(missing) == 1 else "rules name tags"
     return [Check("warn", "Tag rules", f"{len(missing)} {noun} missing from Mealie: {', '.join(missing)}")]
+
+
+def _approved_tags(workspace: Path | None, existing: list[str]) -> list[Check]:
+    """Approved cuisine, region and meal tags Mealie lacks: created on first use, so only a warning."""
+    if workspace is None:
+        return []
+    config = workspace / "config"
+    names: list[str] = []
+    if (config / "cuisine_tags.yaml").is_file():
+        names += CuisineRules.load(config / "cuisine_tags.yaml").all_tags()
+    if (config / "meal_tags.yaml").is_file():
+        names += MealRules.load(config / "meal_tags.yaml").tags
+    if not names:
+        return []
+    missing = [n for n in dict.fromkeys(names) if match_existing(n, existing) is None]
+    if not missing:
+        return [Check("ok", "Approved tags", "every cuisine, region and meal tag exists")]
+    return [
+        Check(
+            "warn",
+            "Approved tags",
+            f"{len(missing)} not in Mealie yet (created when first used): {', '.join(missing)}",
+        )
+    ]
 
 
 def render(checks: list[Check]) -> str:

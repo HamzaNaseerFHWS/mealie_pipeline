@@ -22,7 +22,9 @@ from mealie_pipeline.classify import (
     write_classification_csv,
 )
 from mealie_pipeline.collect import sync_lists
+from mealie_pipeline.cuisine import CuisineRules, MealRules
 from mealie_pipeline.doctor import exit_code, render, run_doctor
+from mealie_pipeline.enrich_backfill import Rules, run_enrich
 from mealie_pipeline.find import SitePolicy
 from mealie_pipeline.inbox_worker import CycleReport, HttpInboxClient, InboxClient, InboxWorker
 from mealie_pipeline.login import run_login
@@ -628,6 +630,63 @@ def tags_protein(
         typer.echo(f"created tags: {', '.join(result.created_tags)}")
     verb = "gained" if apply else "would gain"
     typer.echo(f"{len(result.gained)} recipes {verb} a Protein Tag; wrote {result.csv_path}")
+    if not apply:
+        typer.echo("Nothing in Mealie changed. Check the CSV (the override column), then run with --apply.")
+    if result.failed:
+        raise typer.Exit(1)
+
+
+@tags_app.command("enrich")
+def tags_enrich(
+    ctx: typer.Context,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Create missing approved tags, then add and remove tags.")
+    ] = False,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Only the first N recipes (try a sample first).")
+    ] = None,
+    refresh: Annotated[
+        bool, typer.Option("--refresh", help="Ask the model again instead of using cached answers.")
+    ] = False,
+) -> None:
+    """Give every recipe its cuisine, protein and meal tags (dry run unless --apply)."""
+    app_ctx: AppContext = ctx.obj
+    config = app_ctx.workspace / "config"
+    missing = [
+        n for n in ("cuisine_tags.yaml", "meal_tags.yaml", "protein_tags.yaml") if not (config / n).is_file()
+    ]
+    if missing:
+        typer.echo(f"missing in {config}: {', '.join(missing)}")
+        raise typer.Exit(2)
+    pipeline = _open_pipeline(app_ctx)
+    rules = Rules(
+        CuisineRules.load(config / "cuisine_tags.yaml"),
+        MealRules.load(config / "meal_tags.yaml"),
+        ProteinRules.load(config / "protein_tags.yaml"),
+    )
+    result = run_enrich(
+        app_ctx.adapters.mealie,
+        app_ctx.adapters.llm,
+        rules,
+        app_ctx.workspace,
+        apply=apply,
+        limit=limit,
+        refresh=refresh,
+        parallel=pipeline.settings.llm.max_parallel,
+        now=pipeline.now,
+    )
+    for warning in result.warnings:
+        typer.echo(f"warning: {warning}")
+    for slug in result.locked:
+        typer.echo(f"locked: {slug} (skipped)")
+    for slug in result.failed:
+        typer.echo(f"failed: {slug}")
+    if result.created_tags:
+        typer.echo(f"created tags: {', '.join(result.created_tags)}")
+    verb = "changed" if apply else "would change"
+    typer.echo(
+        f"{len(result.changed)} recipes {verb}; asked the model about {result.asked}; wrote {result.csv_path}"
+    )
     if not apply:
         typer.echo("Nothing in Mealie changed. Check the CSV (the override column), then run with --apply.")
     if result.failed:

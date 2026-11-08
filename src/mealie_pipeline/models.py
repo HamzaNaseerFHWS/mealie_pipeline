@@ -62,14 +62,40 @@ class ExtractedRecipe(BaseModel):
     instructions: list[ExtractedStep] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
     tag_choices: list[TagChoice] = Field(default_factory=list)
+    cuisines: list[str] = Field(
+        default_factory=list,
+        description="Every cuisine the dish belongs to, from the allowed cuisine names: one for most "
+        "dishes, two or more for a fusion dish. Empty when none fits.",
+    )
+    meals: list[str] = Field(
+        default_factory=list,
+        description="When the dish is eaten, from the allowed meal names. Empty for desserts, drinks, "
+        "snacks, sauces and other things that are not a meal.",
+    )
+    main_proteins: list[str] = Field(
+        default_factory=list,
+        description="The main protein(s) the dish is built around, from the allowed protein names. For a "
+        "vegetarian dish the closest plant protein (tofu, chickpeas, lentils, beans, paneer). Empty when "
+        "there is none (desserts, drinks, most sides).",
+    )
     missing_info: list[str] = Field(default_factory=list)
 
 
-def extraction_schema(tag_names: list[str]) -> dict[str, Any]:
-    """The JSON Schema for `ExtractedRecipe` with `tag_choices[].tag` restricted to existing tags."""
+def extraction_schema(
+    tag_names: list[str],
+    *,
+    cuisines: list[str] | None = None,
+    meals: list[str] | None = None,
+    proteins: list[str] | None = None,
+) -> dict[str, Any]:
+    """The JSON Schema for `ExtractedRecipe` with `tag_choices[].tag` restricted to existing tags and
+    cuisines, meals and main proteins restricted to the approved lists (when given)."""
     schema = ExtractedRecipe.model_json_schema()
     if tag_names:
         schema["$defs"]["TagChoice"]["properties"]["tag"]["enum"] = list(tag_names)
+    for field, names in (("cuisines", cuisines), ("meals", meals), ("main_proteins", proteins)):
+        if names:
+            schema["properties"][field]["items"] = {"type": "string", "enum": list(names)}
     return schema
 
 

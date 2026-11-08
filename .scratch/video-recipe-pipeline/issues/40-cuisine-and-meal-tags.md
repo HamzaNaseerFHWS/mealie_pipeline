@@ -31,17 +31,28 @@ Today cuisine and meal type are only part of the LLM's loose "pick 1 to 6 existi
 
 **Blocked by:** 25
 
-**Status:** in-progress
+**Status:** done
 
 **Read first:** tickets 10 and 25, wayfinder 20, `protein_backfill.py`, `Pipeline._choose_tags`, `prompts/extract.md`.
 
 - [x] Part 1 is agreed with the user and recorded in the two config files.
-- [ ] Table-tested (fake Mealie, fake LLM): fusion gets two cuisines; a vegetarian curry gets a plant protein; a dessert gets no meal tag; a dish can get lunch + dinner; a missing approved tag is created, a non-approved one is not.
-- [ ] A new recipe always ends with at least one cuisine and a protein where one applies, even when 6 other tags compete.
-- [ ] `mp tags enrich` dry run writes the CSV and changes nothing in Mealie; `--apply` twice makes no writes the second time.
-- [ ] `mp doctor` reports approved tags that are missing from Mealie.
-- [ ] ruff, ruff format, pyright and pytest all pass.
+- [x] Table-tested (fake Mealie, fake LLM): fusion gets two cuisines; a vegetarian curry gets a plant protein; a dessert gets no meal tag; a dish can get lunch + dinner; a missing approved tag is created, a non-approved one is not.
+- [x] A new recipe always ends with at least one cuisine and a protein where one applies, even when 6 other tags compete.
+- [x] `mp tags enrich` dry run writes the CSV and changes nothing in Mealie; `--apply` twice makes no writes the second time.
+- [x] `mp doctor` reports approved tags that are missing from Mealie.
+- [x] ruff, ruff format, pyright and pytest all pass.
 
 ## Comments
 
 - 2026-11-09, part 1 done (config files, wayfinder 20 resolved, `Egg` renamed `Eggs`). In Mealie, with the user's permission, deleted 13 junk tags (8 unused: Chicken Soup With Orzo, Choclate, Fresh Harra Dhanniya, Lemon Chicken Orzo Soup, Lemon Chicken Soup, Salt As Per Taste, Tsp Red Chilli Powder, Tsp Sookha Dhaniya Powder; 5 used by 14 recipes that all keep other tags: Orzo Soup, Rice Paper Hacks, Water As Required, Haldi Powder, Oil) and renamed PIckle to Pickle. `Wild` is protected. Mealie has 1356 recipes, so the backfill is large.
+- 2026-11-09, parts 2 and 3 built. ruff, ruff format, pyright and the full pytest pass (1149 tests).
+  - **New recipes:** `ExtractedRecipe` has `cuisines`, `meals`, `main_proteins`, restricted by the schema to the approved lists (`extraction_schema`). `Pipeline._choose_tags` adds them outside the 6-tag cap: protein keywords first, then the extraction's own answer; cuisine plus region tags, `Fusion` when the countries share no region; meal tags (none when the recipe is a dessert, drink, snack...). Approved tags missing in Mealie are created; anything else still must exist. Pure logic in `cuisine.py`.
+  - **Existing recipes:** `mp tags enrich [--apply] [--limit N] [--refresh]` (`enrich_backfill.py`, prompt `prompts/enrich_tags.md`). `fast` tier (Haiku) in parallel batches of 20 (up to `llm.max_parallel`); recipes with no cuisine are asked again at the `strong` tier. Answers are cached in `reports/enrich_llm_cache.json`, so `--apply` after a dry run asks nothing. Protein keyword rules win over the model. Removes `Salmon` next to `Fish`, a broad `Asian`/`Western` next to a country of that region, `Fusion` on a single-region dish; never `Wild`. CSV `override` column: `block`, `+Tag` (also keeps a tag that would be removed), `-Tag`.
+  - `mp doctor` warns about approved tags Mealie does not have yet.
+  - Deferred: `mp tags protein` is kept as is (enrich covers it). `Turkish` still gets the `Arabic` region tag, to confirm with the user. The model batches run in parallel, the Mealie PATCHes stay serial.
+  - **Manual verification (on the laptop):**
+    1. `uv run mp doctor`: the Approved tags line lists the tags that will be created.
+    2. `uv run mp tags enrich --limit 50`: nothing changes in Mealie; open `reports/enrich_tags.csv` and check the add and remove columns, especially fusion, lunch vs dinner and vegetarian proteins.
+    3. Fix mistakes in the `override` column, then `uv run mp tags enrich --apply --limit 50`, and look at a few recipes in Mealie.
+    4. Run without `--limit` (about 70 model calls; the usage governor pauses it at a limit, re-run to continue). Dry run first, then `--apply`.
+    5. Upload one new video recipe and check its tags.
