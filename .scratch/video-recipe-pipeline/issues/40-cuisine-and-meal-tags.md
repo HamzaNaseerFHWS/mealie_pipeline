@@ -31,7 +31,7 @@ Today cuisine and meal type are only part of the LLM's loose "pick 1 to 6 existi
 
 **Blocked by:** 25
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 **Read first:** tickets 10 and 25, wayfinder 20, `protein_backfill.py`, `Pipeline._choose_tags`, `prompts/extract.md`.
 
