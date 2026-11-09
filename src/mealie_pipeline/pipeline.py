@@ -112,6 +112,17 @@ PREREQUISITE: dict[str, str | None] = {
     "upload": "verify",
 }
 MAX_TAGS = 6
+
+
+def _dump_extracted(recipe: ExtractedRecipe) -> dict[str, Any]:
+    """The stored extraction. `main_proteins` is left out when the extraction never answered it, so a
+    stored recipe can tell "no main protein" from "not asked" (the keyword rules then step in)."""
+    data = recipe.model_dump()
+    if "main_proteins" not in recipe.model_fields_set:
+        data.pop("main_proteins", None)
+    return data
+
+
 ALSO_ON = "also_on:"  # a Video `dedupe` folded into the canonical Video named after it
 SIBLING_OF = "sibling_of:"  # a group member that had already gone on before `dedupe` grouped it
 # Stages that only read the web or call `claude` for one item at a time: they can use several workers.
@@ -1031,7 +1042,7 @@ class Pipeline:
         if not recipe.ingredients:
             raise StageFailure("the extraction has no ingredients")
         # Ingredients without steps is a partial recipe (an ingredients-only caption): kept as it is.
-        self.store.update_part(item_key, extracted=recipe.model_dump())
+        self.store.update_part(item_key, extracted=_dump_extracted(recipe))
 
     def _make_stub(self, item_key: str, meta: VideoMeta) -> None:
         """A link-only stub (ADR 0007): name, link, thumbnail and tags; no ingredients, no steps."""
@@ -1160,7 +1171,7 @@ class Pipeline:
         if outcome != "fail":  # keep the recipe without its ungrounded ingredients
             self.store.update_part(
                 item_key,
-                extracted=evaluation.recipe.model_dump(),
+                extracted=_dump_extracted(evaluation.recipe),
                 parsed=[p.model_dump() for p in evaluation.parsed],
                 tags=tags,
             )
@@ -1624,12 +1635,13 @@ class Pipeline:
         return keys
 
     def _structured_names(self, recipe: ExtractedRecipe, context: list[str]) -> list[str]:
-        """Protein (keywords first, then the extraction's own answer), cuisine with regions and meal tags."""
+        """Protein (the extraction's own answer, else keywords), cuisine with regions and meal tags."""
         names: list[str] = []
         if self.proteins:
-            found = self._protein_tags(recipe) or [
-                p for n in recipe.main_proteins if (p := self.proteins.canonical(n)) is not None
-            ]
+            if "main_proteins" in recipe.model_fields_set:  # the extraction answered: it is the authority
+                found = [p for n in recipe.main_proteins if (p := self.proteins.canonical(n)) is not None]
+            else:  # an extraction from before this field: the keyword rules
+                found = self._protein_tags(recipe)
             names += found
         if self.cuisine:
             names += self.cuisine.expand(recipe.cuisines)

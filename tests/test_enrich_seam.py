@@ -57,7 +57,10 @@ def rows(world: ProteinWorld) -> dict[str, dict[str, str]]:
 def test_a_dry_run_proposes_tags_and_changes_nothing(world: ProteinWorld):
     pizza = add_recipe(world, "Butter Chicken Pizza", lines=["1 kg chicken"])
     world.llm.script(
-        "enrich_tags", answers_for({pizza: {"cuisines": ["Indian", "Italian"], "meals": ["Dinner"]}})
+        "enrich_tags",
+        answers_for(
+            {pizza: {"cuisines": ["Indian", "Italian"], "meals": ["Dinner"], "proteins": ["Chicken"]}}
+        ),
     )
 
     result = world.invoke("tags", "enrich")
@@ -71,7 +74,8 @@ def test_a_dry_run_proposes_tags_and_changes_nothing(world: ProteinWorld):
 def test_apply_adds_creates_missing_approved_tags_and_is_idempotent(world: ProteinWorld):
     dal = add_recipe(world, "Dal Tadka", lines=["1 cup masoor"])
     world.llm.script(
-        "enrich_tags", answers_for({dal: {"cuisines": ["Indian"], "meals": ["Lunch", "Dinner"]}})
+        "enrich_tags",
+        answers_for({dal: {"cuisines": ["Indian"], "meals": ["Lunch", "Dinner"], "proteins": ["Lentils"]}}),
     )
 
     first = world.invoke("tags", "enrich", "--apply")
@@ -104,16 +108,19 @@ def test_a_dessert_gets_no_meal_tag(world: ProteinWorld):
     assert "Dinner" not in tags_of(world, cake)
 
 
-def test_obsolete_tags_are_removed_but_wild_stays(world: ProteinWorld):
+def test_obsolete_tags_are_removed_but_wild_and_fusion_stay(world: ProteinWorld):
     fish = add_recipe(
         world, "Thai Salmon", lines=["2 salmon fillets"], tags=["Salmon", "Asian", "Fusion", "Wild"]
     )
-    world.llm.script("enrich_tags", answers_for({fish: {"cuisines": ["Thai"], "meals": ["Dinner"]}}))
+    world.llm.script(
+        "enrich_tags", answers_for({fish: {"cuisines": ["Thai"], "meals": ["Dinner"], "proteins": ["Fish"]}})
+    )
 
     world.invoke("tags", "enrich", "--apply")
 
     tags = set(tags_of(world, fish))
-    assert not tags & {"Salmon", "Asian", "Fusion"}
+    assert not tags & {"Salmon", "Asian"}
+    assert "Fusion" in tags  # never removed automatically
     assert {"Wild", "Fish", "Thai", "South East Asia", "Dinner"} <= tags
 
 
@@ -252,3 +259,12 @@ def test_a_cuisine_outside_the_approved_list_is_not_created(world: ProteinWorld)
     world.invoke("run")
 
     assert ("create_tag", "Klingon") not in world.mealie.writes
+
+
+def test_the_model_decides_the_protein_not_the_keywords(world: ProteinWorld):
+    cake = add_recipe(world, "Cheese Garlic Bread", lines=["1 loaf", "100 g cheese", "1 egg"])
+    world.llm.script("enrich_tags", answers_for({cake: {"cuisines": ["Italian"], "proteins": []}}))
+
+    world.invoke("tags", "enrich", "--apply")
+
+    assert not set(tags_of(world, cake)) & {"Cheese", "Eggs"}

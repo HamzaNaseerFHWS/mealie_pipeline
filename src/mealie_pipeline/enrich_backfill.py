@@ -1,11 +1,11 @@
 """`mp tags enrich [--apply]`: give every recipe in Mealie its cuisine, protein and meal tags (ticket 40).
 
 It reads every recipe, asks the `fast` tier (batches in parallel) for its cuisines, meals and main
-proteins, and writes `reports/enrich_tags.csv`. The protein keyword rules win over the model. With
-`apply` it creates the approved tags that are missing, adds the new tags, and removes tags that have
-become obsolete (`Salmon` next to `Fish`, `Asian` next to `Thai`, `Fusion` on a single-cuisine dish;
-never a protected tag). Answers are cached in `reports/enrich_llm_cache.json`, so `--apply` after a
-dry run asks nothing again. Overrides in the CSV win and are kept across runs.
+proteins, and writes `reports/enrich_tags.csv`. The model's protein answer is used; the keyword rules
+are only a fallback. With `apply` it creates the approved tags that are missing, adds the new tags, and
+removes tags that have become obsolete (`Salmon` next to `Fish`, `Asian` next to `Thai`; never a
+protected tag, never `Fusion`). Answers are cached in `reports/enrich_llm_cache.json`, so `--apply`
+after a dry run asks nothing again. Overrides in the CSV win and are kept across runs.
 """
 
 import csv
@@ -195,12 +195,15 @@ def _read_cache(path: Path) -> dict[str, dict[str, list[str]]]:
 
 
 def _propose(row: _Row, recipe: dict[str, Any], rules: Rules) -> list[str]:
-    """The tags this recipe should carry in these dimensions: protein keywords win over the model."""
+    """The tags this recipe should carry in these dimensions. The model's protein answer is the
+    authority (the keyword rules over-tag cheese, eggs and bacon that are only an ingredient); the
+    keyword rules are used only when the model was not asked about proteins."""
     answer = row.answer or {}
     current = [t.get("name") or "" for t in row.current]
-    proteins = list(detect(mealie_recipe_text(recipe), rules.proteins)) or [
-        p for n in answer.get("proteins", []) if (p := rules.proteins.canonical(n))
-    ]
+    if "proteins" in answer:
+        proteins = [p for n in answer["proteins"] if (p := rules.proteins.canonical(n))]
+    else:
+        proteins = list(detect(mealie_recipe_text(recipe), rules.proteins))
     cuisines = rules.cuisine.expand(answer.get("cuisines", []))
     meals = rules.meals.apply(answer.get("meals", []), current)
     return list(dict.fromkeys([*proteins, *cuisines, *meals]))

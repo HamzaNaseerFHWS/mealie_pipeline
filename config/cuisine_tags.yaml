@@ -32,7 +32,7 @@ broad:
   Asian: [South Asia, East Asia, South East Asia]
   Western: [Europe, North America]
 
-# Added next to the cuisines of a fusion dish (two or more cuisines).
+# Added next to the cuisines of a fusion dish (two or more cuisines). Never removed automatically.
 fusion_tag: Fusion
 
 # Obsolete tag -> the tag that replaces it. The backfill removes the obsolete tag from a recipe that has

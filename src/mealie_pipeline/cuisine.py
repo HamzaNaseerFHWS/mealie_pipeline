@@ -99,10 +99,6 @@ class CuisineRules:
         for broad, regions in self.broad.items():
             if tag_key(broad) in keys and covered & set(regions):
                 found[keys[tag_key(broad)]] = "a country of that region is tagged"
-        if self.fusion_tag and tag_key(self.fusion_tag) in keys:
-            real = [_canonical(c, list(self.countries)) for c in countries]
-            if countries and not self._is_fusion([c for c in real if c]):
-                found[keys[tag_key(self.fusion_tag)]] = "the recipe is not fusion"
         return {t: why for t, why in found.items() if tag_key(t) not in protected}
 
 

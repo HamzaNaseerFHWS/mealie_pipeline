@@ -41,12 +41,13 @@ def test_a_broad_tag_stands_alone_but_not_next_to_a_country_of_its_region():
 
 def test_obsolete_tags_are_found_but_wild_and_unrelated_tags_are_not():
     tags = ["Salmon", "Fish", "Asian", "Thai", "South East Asia", "Fusion", "Wild", "Dinner"]
-    assert set(CUISINE.removals(tags)) == {"Salmon", "Asian", "Fusion"}
+    assert set(CUISINE.removals(tags)) == {"Salmon", "Asian"}  # Fusion is never removed automatically
 
 
-def test_salmon_stays_without_fish_and_fusion_stays_on_a_real_fusion_dish():
+def test_salmon_stays_without_fish_and_fusion_is_never_removed():
     assert CUISINE.removals(["Salmon"]) == {}
     assert CUISINE.removals(["Indian", "Italian", "Fusion"]) == {}
+    assert CUISINE.removals(["Thai", "Fusion"]) == {}
 
 
 def test_a_protected_tag_is_never_removed():
