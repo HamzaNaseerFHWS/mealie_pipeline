@@ -18,19 +18,19 @@ run:
   stale_minutes: 30   # a `running` claim older than this (a run that died) is taken over
 
 llm:
-  # Which subscription CLI to use: `gemini` (Google AI Pro) or `claude` (Claude Pro).
-  provider: gemini
+  # Which subscription CLI to use: `agy` (Antigravity CLI on Google AI Pro), `gemini`, or `claude`.
+  provider: agy
   # Seconds to wait for one CLI call.
   timeout_seconds: 600
   # Simultaneous CLI processes, whatever the workers (they share one subscription quota).
   max_parallel: 2
-  # Which `--model` alias each tier uses. Uncomment to override the defaults.
-  # Gemini defaults: fast=flash, strong=pro, strongest=pro
+  # Which `--model` slug each tier uses. Uncomment to override the defaults.
+  # Agy defaults: fast=gemini-4-hydrogen-low, strong=gemini-4-neon-medium, strongest=gemini-4-neon-high
   # Claude defaults: fast=haiku, strong=sonnet, strongest=opus
   # models:
-  #   fast: flash
-  #   strong: pro
-  #   strongest: pro
+  #   fast: gemini-4-hydrogen-low
+  #   strong: gemini-4-neon-medium
+  #   strongest: gemini-4-neon-high
 
 images:
   # Seconds to wait when downloading a thumbnail.

@@ -137,8 +137,8 @@ def test_missing_gemini_executable_is_a_clear_error(tmp_path, monkeypatch):
         backend(tmp_path).complete("extract", "x", SCHEMA, "strong")
 
 
-def test_build_adapters_defaults_to_gemini_and_supports_claude(tmp_path):
-    gemini_adapters = build_adapters(Settings(), tmp_path)
+def test_build_adapters_selects_gemini_when_configured(tmp_path):
+    gemini_adapters = build_adapters(Settings(llm=LlmSettings(provider="gemini")), tmp_path)
     assert isinstance(gemini_adapters.llm, GeminiCliBackend)
     assert isinstance(gemini_adapters.search_fallback, GeminiWebSearch)
 

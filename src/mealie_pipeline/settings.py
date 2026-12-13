@@ -31,12 +31,13 @@ class RunSettings(BaseModel):
 
 
 class LlmSettings(BaseModel):
-    provider: Literal["gemini", "claude"] = "gemini"
+    provider: Literal["agy", "gemini", "claude"] = "agy"
     timeout_seconds: float = 600
     max_parallel: int = Field(default=2, ge=1)  # simultaneous CLI processes (one subscription quota)
-    # Overrides of the tier -> CLI `--model` alias map.
-    # Gemini defaults: {"fast": "flash", "strong": "pro", "strongest": "pro"}.
-    # Claude defaults: {"fast": "haiku", "strong": "sonnet", "strongest": "opus"}.
+    # Overrides of the tier -> CLI `--model` slug map.
+    # Agy defaults: fast=gemini-4-hydrogen-low, strong=gemini-4-neon-medium, strongest=gemini-4-neon-high.
+    # Gemini defaults: fast=flash, strong=pro, strongest=pro.
+    # Claude defaults: fast=haiku, strong=sonnet, strongest=opus.
     models: dict[str, str] = Field(default_factory=dict)
 
 

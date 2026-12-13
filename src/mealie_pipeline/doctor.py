@@ -76,10 +76,40 @@ def _ffmpeg(system) -> Check:
     )
 
 
-def _llm(system, provider: str = "gemini", environ: Mapping[str, str] | None = None) -> Check:
+def _llm(system, provider: str = "agy", environ: Mapping[str, str] | None = None) -> Check:
     if provider == "claude":
         return _claude(system, environ)
-    return _gemini(system, environ)
+    if provider == "gemini":
+        return _gemini(system, environ)
+    return _agy(system, environ)
+
+
+def _agy(system, environ: Mapping[str, str] | None = None) -> Check:
+    """The CLI must use the Google AI Pro subscription via `agy login`, never an API key."""
+    env = os.environ if environ is None else environ
+    login_hint = (
+        "run `agy login` (or `agy login --no-browser` in a container) with your Google AI Pro account"
+    )
+    if not system.which("agy"):
+        return Check(
+            "fail",
+            "agy CLI",
+            "not found on PATH",
+            f"install Antigravity CLI (https://antigravity.google), then {login_hint}",
+        )
+    api_key_var = next((k for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY") if env.get(k)), None)
+    if api_key_var:
+        return Check(
+            "fail",
+            "agy CLI",
+            f"{api_key_var} is set: agy could bill the API instead of your Google AI Pro subscription",
+            f"remove {api_key_var} from the environment",
+        )
+    raw = system.agy_auth_status()
+    detail = (raw or "").strip().splitlines()[0] if (raw or "").strip() else ""
+    if detail:
+        return Check("ok", "agy CLI", detail)
+    return Check("fail", "agy CLI", "not logged in (`agy login --status` failed)", login_hint)
 
 
 def _gemini(system, environ: Mapping[str, str] | None = None) -> Check:

@@ -55,7 +55,7 @@ def test_all_green_lists_every_check_and_exits_zero(workspace, mealie, system):
     for expected in (
         "[ OK ] Python 3.12.4",
         "[ OK ] ffmpeg",
-        "[ OK ] gemini CLI: logged in with Google account (OAuth)",
+        "[ OK ] agy CLI: Signed in as tester@example.com (Google OAuth).",
         "[ OK ] Playwright Chrome",
         "[ OK ] yt-dlp 2025.01.01",
         "[ OK ] Mealie reachable at http://fake-mealie:9000: v3.22.0",
@@ -92,7 +92,35 @@ def test_bad_token_fails_with_a_fix_hint_and_never_prints_the_token(workspace, m
     assert TOKEN not in result.output
 
 
-def test_missing_gemini_cli_fails_with_a_login_hint(workspace, mealie, system):
+def test_missing_agy_cli_fails_with_a_login_hint(workspace, mealie, system):
+    system.executables.pop("agy")
+
+    result = doctor(workspace, mealie, system)
+
+    assert result.exit_code == 1
+    assert "[FAIL] agy CLI: not found on PATH" in result.output
+    assert "agy login" in result.output
+
+
+def test_agy_not_logged_in_fails_with_a_login_hint(workspace, mealie, system):
+    system.agy_status = None
+
+    result = doctor(workspace, mealie, system)
+
+    assert result.exit_code == 1
+    assert "[FAIL] agy CLI" in result.output
+    assert "agy login" in result.output
+
+
+def test_agy_api_key_in_environment_fails_the_agy_check():
+    from mealie_pipeline.doctor import _agy
+
+    check = _agy(FakeSystemProbe(), {"GEMINI_API_KEY": "AIza-fake"})
+    assert check.status == "fail" and "GEMINI_API_KEY" in check.detail
+
+
+def test_missing_gemini_cli_fails_with_a_login_hint(workspace, mealie, system, monkeypatch):
+    monkeypatch.setenv("LLM__PROVIDER", "gemini")
     system.executables.pop("gemini")
 
     result = doctor(workspace, mealie, system)
@@ -102,7 +130,8 @@ def test_missing_gemini_cli_fails_with_a_login_hint(workspace, mealie, system):
     assert "@google/gemini-cli" in result.output
 
 
-def test_gemini_not_logged_in_fails_with_a_login_hint(workspace, mealie, system):
+def test_gemini_not_logged_in_fails_with_a_login_hint(workspace, mealie, system, monkeypatch):
+    monkeypatch.setenv("LLM__PROVIDER", "gemini")
     system.gemini_status = '{"loggedIn": false}'
 
     result = doctor(workspace, mealie, system)

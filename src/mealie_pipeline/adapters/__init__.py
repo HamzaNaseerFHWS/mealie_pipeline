@@ -11,10 +11,16 @@ from mealie_pipeline.adapters.browser import Browser, PlaywrightBrowser
 from mealie_pipeline.adapters.collectors import ListCollector, YouTubeCollector
 from mealie_pipeline.adapters.downloader import HttpImageDownloader, ImageDownloader
 from mealie_pipeline.adapters.ingredient_engine import IngredientEngine, NlpIngredientEngine
-from mealie_pipeline.adapters.llm import ClaudeCliBackend, GeminiCliBackend, LLMBackend
+from mealie_pipeline.adapters.llm import AgyCliBackend, ClaudeCliBackend, GeminiCliBackend, LLMBackend
 from mealie_pipeline.adapters.mealie import MealieGateway
 from mealie_pipeline.adapters.mealie_http import MealieHttpGateway
-from mealie_pipeline.adapters.search import ClaudeWebSearch, DdgsSearch, GeminiWebSearch, WebSearch
+from mealie_pipeline.adapters.search import (
+    AgyWebSearch,
+    ClaudeWebSearch,
+    DdgsSearch,
+    GeminiWebSearch,
+    WebSearch,
+)
 from mealie_pipeline.adapters.system import RealSystemProbe, SystemProbe
 from mealie_pipeline.adapters.video_source import VideoSource, YtDlpVideoSource
 from mealie_pipeline.adapters.web import HttpxWebFetcher, WebFetcher
@@ -54,7 +60,7 @@ def build_adapters(settings: Settings, workspace: Path) -> Adapters:
             models=settings.llm.models,
             slots=llm_slots,
         )
-    else:
+    elif settings.llm.provider == "gemini":
         llm = GeminiCliBackend(
             workspace / "prompts",
             models=settings.llm.models,
@@ -62,6 +68,19 @@ def build_adapters(settings: Settings, workspace: Path) -> Adapters:
             slots=llm_slots,
         )
         search_fallback = GeminiWebSearch(
+            workspace / "prompts",
+            timeout_seconds=settings.llm.timeout_seconds,
+            models=settings.llm.models,
+            slots=llm_slots,
+        )
+    else:
+        llm = AgyCliBackend(
+            workspace / "prompts",
+            models=settings.llm.models,
+            timeout_seconds=settings.llm.timeout_seconds,
+            slots=llm_slots,
+        )
+        search_fallback = AgyWebSearch(
             workspace / "prompts",
             timeout_seconds=settings.llm.timeout_seconds,
             models=settings.llm.models,

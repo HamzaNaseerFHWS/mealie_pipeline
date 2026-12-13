@@ -7,6 +7,7 @@ import pytest
 
 from mealie_pipeline.adapters.fake_search import FakeWebSearch
 from mealie_pipeline.adapters.search import (
+    AgyWebSearch,
     ClaudeWebSearch,
     DdgsSearch,
     GeminiWebSearch,
@@ -14,10 +15,11 @@ from mealie_pipeline.adapters.search import (
     SearchHit,
     WebSearch,
 )
+from tests.test_agy_cli_backend import agy_stub  # noqa: F401  (the stub `agy` executable fixture)
 from tests.test_claude_cli_backend import stub  # noqa: F401  (the stub `claude` executable fixture)
 from tests.test_gemini_cli_backend import gemini_stub  # noqa: F401  (the stub `gemini` executable fixture)
 
-__all__ = ["gemini_stub", "stub"]
+__all__ = ["agy_stub", "gemini_stub", "stub"]
 
 RECORDED = json.loads((Path(__file__).parent / "fixtures" / "ddgs_results.json").read_text(encoding="utf-8"))
 KARAHI = SearchHit("https://www.example-kitchen.com/chicken-karahi/", "Authentic Chicken Karahi Recipe")
@@ -36,8 +38,8 @@ class RecordedDdgs:
         return self.results
 
 
-@pytest.fixture(params=["fake", "ddgs", "claude", "gemini"])
-def adapter(request, stub, gemini_stub, tmp_path):  # noqa: F811
+@pytest.fixture(params=["fake", "ddgs", "claude", "gemini", "agy"])
+def adapter(request, stub, gemini_stub, agy_stub, tmp_path):  # noqa: F811
     """`(search, set_outcome)`: `set_outcome("hits" | "empty" | "error")` scripts the next search."""
     kind = request.param
     if kind == "fake":
@@ -55,6 +57,17 @@ def adapter(request, stub, gemini_stub, tmp_path):  # noqa: F811
         def script(outcome):
             client.results = RECORDED if outcome == "hits" else []
             client.error = RuntimeError("202 Ratelimit") if outcome == "error" else None
+
+        return search, script
+    if kind == "agy":
+        search = AgyWebSearch(tmp_path / "prompts")
+
+        def script(outcome):
+            if outcome == "error":
+                agy_stub.reply({"status": "ERROR", "error": "boom"}, exit_code=1)
+            else:
+                urls = [{"url": KARAHI.url, "title": KARAHI.title}] if outcome == "hits" else []
+                agy_stub.reply({"status": "SUCCESS", "structured_output": {"urls": urls}})
 
         return search, script
     if kind == "gemini":

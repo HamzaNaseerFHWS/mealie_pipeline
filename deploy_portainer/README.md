@@ -30,19 +30,21 @@ Stacks, Add stack, Web editor, paste [compose.yml](compose.yml). Under **Environ
 
 Deploy the stack. Stop the stack on the laptop first: only one process may poll the Telegram token.
 
-## 3. Gemini login (Google AI Pro)
+## 3. Antigravity (`agy`) login (Google AI Pro)
 
-Portainer, Containers, `recipe-pipeline-pipeline-1`, Console, Connect (command `/bin/bash`). Run `gemini`,
-choose **Login with Google**, open the printed URL in a browser, sign in with your Google AI Pro account,
-paste the authorization code back, then `/quit`. The login is kept in the `gemini-login` volume
-(`/home/mp/.gemini`) and survives restarts and image updates.
+Portainer, Containers, `recipe-pipeline-pipeline-1`, Console, Connect (command `/bin/bash`). Run:
 
-(Alternatively, log in on your laptop and copy `~/.gemini/oauth_creds.json` into the container:
-`docker cp ~/.gemini/oauth_creds.json recipe-pipeline-pipeline-1:/home/mp/.gemini/oauth_creds.json`.)
+```
+agy login --no-browser
+```
+
+Open the printed URL in a browser, sign in with your Google AI Pro account, and paste the authorization code
+back. The login is kept in the `gemini-login` volume (`/home/mp/.gemini`) and survives restarts and image
+updates.
 
 ## 4. Check
 
-In the same console run `mp doctor`. It should show Gemini CLI logged in with your Google account and Mealie reachable.
+In the same console run `mp doctor`. It should show `agy CLI` signed in with Google OAuth and Mealie reachable.
 Then send a link to the Telegram bot.
 
 ## Updating

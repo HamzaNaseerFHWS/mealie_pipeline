@@ -58,5 +58,5 @@ def test_the_image_never_uses_bare_or_an_api_key():
     assert "--bare" not in dockerfile
     assert "ANTHROPIC_API_KEY" not in dockerfile
     assert "GEMINI_API_KEY" not in dockerfile
-    assert "@google/gemini-cli" in dockerfile
+    assert "antigravity.google/cli/install.sh" in dockerfile
     assert 'CMD ["mp", "inbox-worker"]' in dockerfile

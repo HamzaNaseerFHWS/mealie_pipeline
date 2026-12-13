@@ -1,13 +1,11 @@
 # The `pipeline` service: `mp inbox-worker` with everything the laptop has under .tools/
-# (ffmpeg, yt-dlp, the Gemini CLI, NLTK data, Chrome for the rendered pages). No GPU.
+# (ffmpeg, yt-dlp, the Antigravity CLI `agy`, NLTK data, Chrome for the rendered pages). No GPU.
 # Build from the repository root: docker compose -f deploy/compose.yml build
 FROM python:3.12-slim-bookworm
 
 # Google Chrome for Playwright (link-in-bio pages, pages that need JavaScript). About 350 MB;
 # build with --build-arg WITH_CHROME=false to leave it out (those pages are then reported, not read).
 ARG WITH_CHROME=true
-# The `@google/gemini-cli` npm dist-tag or version to install.
-ARG GEMINI_CLI_VERSION=latest
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -20,12 +18,8 @@ ENV PYTHONUNBUFFERED=1 \
     PATH=/opt/venv/bin:/home/mp/.local/bin:$PATH
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg gnupg tini \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && npm install -g "@google/gemini-cli@${GEMINI_CLI_VERSION}" \
-    && gemini --version \
-    && rm -rf /var/lib/apt/lists/* /root/.npm
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg tini \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --no-cache-dir uv==0.11.32
 
@@ -50,6 +44,9 @@ RUN chmod 755 /usr/local/bin/mp-entrypoint \
     && chown -R mp:mp /workspace /home/mp
 
 USER mp
+# Installs the native `agy` binary into ~/.local/bin. The Google AI Pro login lives in the
+# `gemini-login` volume (/home/mp/.gemini): never in the image.
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && agy --version
 
 WORKDIR /workspace
 ENTRYPOINT ["tini", "--", "mp-entrypoint"]

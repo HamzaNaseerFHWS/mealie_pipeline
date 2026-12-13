@@ -8,9 +8,11 @@ class FakeSystemProbe:
             "ffmpeg": "/usr/bin/ffmpeg",
             "claude": "/usr/bin/claude",
             "gemini": "/usr/bin/gemini",
+            "agy": "/usr/bin/agy",
         }
         self.claude_status: str | None = '{"loggedIn": true, "authMethod": "claude.ai"}'
         self.gemini_status: str | None = '{"loggedIn": true, "authMethod": "google"}'
+        self.agy_status: str | None = "Signed in as tester@example.com (Google OAuth).\n"
         self.yt_dlp: str | None = "2025.01.01"
         self.chrome = True
 
@@ -25,6 +27,9 @@ class FakeSystemProbe:
 
     def gemini_auth_status(self) -> str | None:
         return self.gemini_status if "gemini" in self.executables else None
+
+    def agy_auth_status(self) -> str | None:
+        return self.agy_status if "agy" in self.executables else None
 
     def yt_dlp_version(self) -> str | None:
         return self.yt_dlp

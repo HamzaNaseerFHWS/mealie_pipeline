@@ -14,7 +14,13 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from mealie_pipeline.adapters.llm import ClaudeCliBackend, GeminiCliBackend, LLMError, UsageLimited
+from mealie_pipeline.adapters.llm import (
+    AgyCliBackend,
+    ClaudeCliBackend,
+    GeminiCliBackend,
+    LLMError,
+    UsageLimited,
+)
 
 
 class SearchError(Exception):
@@ -154,4 +160,37 @@ class GeminiWebSearch:
             raise SearchError(f"gemini usage limit: {err}") from err
         except (LLMError, ValueError) as err:
             raise SearchError(f"gemini WebSearch: {err}") from err
+        return [SearchHit(url=f.url, title=f.title) for f in found.urls[:count] if f.url]
+
+
+class AgyWebSearch:
+    """`agy` headless mode using its built-in `search_web` tool, returning `{urls: [{url, title}]}`."""
+
+    def __init__(
+        self,
+        prompts_dir: Path,
+        *,
+        timeout_seconds: float = 300,
+        models: dict[str, str] | None = None,
+        slots: threading.Semaphore | None = None,
+    ):
+        self._backend = AgyCliBackend(
+            prompts_dir,
+            models=models,
+            timeout_seconds=timeout_seconds,
+            slots=slots,
+        )
+
+    def search(self, query: str, language: str | None = None, count: int = 10) -> list[SearchHit]:
+        prompt = (
+            f"Recipe to find: {query}\nLanguage of the sheet: {language or 'en'}\n"
+            f"Return at most {count} results.\n"
+        )
+        try:
+            raw = self._backend.complete("websearch", prompt, _FoundList.model_json_schema(), "fast")
+            found = _FoundList.model_validate(raw)
+        except UsageLimited as err:
+            raise SearchError(f"agy usage limit: {err}") from err
+        except (LLMError, ValueError) as err:
+            raise SearchError(f"agy WebSearch: {err}") from err
         return [SearchHit(url=f.url, title=f.title) for f in found.urls[:count] if f.url]

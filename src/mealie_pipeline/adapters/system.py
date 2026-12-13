@@ -24,6 +24,10 @@ class SystemProbe(Protocol):
         """Sanitized JSON status of the Gemini CLI OAuth login, or None if unreadable."""
         ...
 
+    def agy_auth_status(self) -> str | None:
+        """Stdout of `agy login --status` when signed in (exit 0), or None otherwise."""
+        ...
+
     def yt_dlp_version(self) -> str | None: ...
 
     def chrome_available(self) -> bool:
@@ -66,6 +70,10 @@ class RealSystemProbe:
             return None
         logged_in = isinstance(data, dict) and bool(data.get("refresh_token") or data.get("access_token"))
         return json.dumps({"loggedIn": logged_in, "authMethod": "google" if logged_in else None})
+
+    def agy_auth_status(self) -> str | None:
+        exe = shutil.which("agy")
+        return _run([exe, "login", "--status"]) if exe else None
 
     def yt_dlp_version(self) -> str | None:
         try:
