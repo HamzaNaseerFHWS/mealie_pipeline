@@ -45,7 +45,7 @@ def run_doctor(
     checks = [
         _python(system),
         _ffmpeg(system),
-        _claude(system),
+        _llm(system, settings.llm.provider),
         _chrome(system),
         _yt_dlp(system),
     ]
@@ -73,6 +73,48 @@ def _ffmpeg(system) -> Check:
         return Check("ok", "ffmpeg", path)
     return Check(
         "fail", "ffmpeg", "not found on PATH", "run `winget install Gyan.FFmpeg`, then open a new terminal"
+    )
+
+
+def _llm(system, provider: str = "gemini", environ: Mapping[str, str] | None = None) -> Check:
+    if provider == "claude":
+        return _claude(system, environ)
+    return _gemini(system, environ)
+
+
+def _gemini(system, environ: Mapping[str, str] | None = None) -> Check:
+    """The CLI must use the Google AI Pro subscription via OAuth (`~/.gemini/oauth_creds.json`),
+    never an API key (`GEMINI_API_KEY` / `GOOGLE_API_KEY`)."""
+    env = os.environ if environ is None else environ
+    login_hint = "run `gemini` once and choose 'Login with Google' with your Google AI Pro account"
+    if not system.which("gemini"):
+        return Check(
+            "fail",
+            "gemini CLI",
+            "not found on PATH",
+            f"install `@google/gemini-cli` (`npm install -g @google/gemini-cli`), then {login_hint}",
+        )
+    api_key_var = next((k for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY") if env.get(k)), None)
+    if api_key_var:
+        return Check(
+            "fail",
+            "gemini CLI",
+            f"{api_key_var} is set: gemini would bill the API instead of your Google AI Pro subscription",
+            f"remove {api_key_var} from the environment",
+        )
+    raw = system.gemini_auth_status()
+    try:
+        parsed = json.loads(raw or "")
+        logged_in = isinstance(parsed, dict) and bool(parsed.get("loggedIn"))
+    except (ValueError, AttributeError):
+        logged_in = False
+    if logged_in:
+        return Check("ok", "gemini CLI", "logged in with Google account (OAuth)")
+    return Check(
+        "fail",
+        "gemini CLI",
+        "not logged in (missing ~/.gemini/oauth_creds.json)",
+        login_hint,
     )
 
 

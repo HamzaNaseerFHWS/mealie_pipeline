@@ -11,10 +11,10 @@ from mealie_pipeline.adapters.browser import Browser, PlaywrightBrowser
 from mealie_pipeline.adapters.collectors import ListCollector, YouTubeCollector
 from mealie_pipeline.adapters.downloader import HttpImageDownloader, ImageDownloader
 from mealie_pipeline.adapters.ingredient_engine import IngredientEngine, NlpIngredientEngine
-from mealie_pipeline.adapters.llm import ClaudeCliBackend, LLMBackend
+from mealie_pipeline.adapters.llm import ClaudeCliBackend, GeminiCliBackend, LLMBackend
 from mealie_pipeline.adapters.mealie import MealieGateway
 from mealie_pipeline.adapters.mealie_http import MealieHttpGateway
-from mealie_pipeline.adapters.search import ClaudeWebSearch, DdgsSearch, WebSearch
+from mealie_pipeline.adapters.search import ClaudeWebSearch, DdgsSearch, GeminiWebSearch, WebSearch
 from mealie_pipeline.adapters.system import RealSystemProbe, SystemProbe
 from mealie_pipeline.adapters.video_source import VideoSource, YtDlpVideoSource
 from mealie_pipeline.adapters.web import HttpxWebFetcher, WebFetcher
@@ -39,8 +39,34 @@ class Adapters:
 
 def build_adapters(settings: Settings, workspace: Path) -> Adapters:
     token = settings.mealie_token.get_secret_value() if settings.mealie_token else ""
-    claude_slots = threading.BoundedSemaphore(settings.llm.max_parallel)  # shared by every claude call
+    llm_slots = threading.BoundedSemaphore(settings.llm.max_parallel)  # shared by every CLI call
     videos = YtDlpVideoSource(cookiefile=cookies_file(workspace))
+    if settings.llm.provider == "claude":
+        llm: LLMBackend = ClaudeCliBackend(
+            workspace / "prompts",
+            models=settings.llm.models,
+            timeout_seconds=settings.llm.timeout_seconds,
+            slots=llm_slots,
+        )
+        search_fallback: WebSearch = ClaudeWebSearch(
+            workspace / "prompts",
+            timeout_seconds=settings.llm.timeout_seconds,
+            models=settings.llm.models,
+            slots=llm_slots,
+        )
+    else:
+        llm = GeminiCliBackend(
+            workspace / "prompts",
+            models=settings.llm.models,
+            timeout_seconds=settings.llm.timeout_seconds,
+            slots=llm_slots,
+        )
+        search_fallback = GeminiWebSearch(
+            workspace / "prompts",
+            timeout_seconds=settings.llm.timeout_seconds,
+            models=settings.llm.models,
+            slots=llm_slots,
+        )
     return Adapters(
         mealie=MealieHttpGateway(
             settings.mealie_url or "",
@@ -51,12 +77,7 @@ def build_adapters(settings: Settings, workspace: Path) -> Adapters:
             deadline=settings.mealie.deadline_seconds,
         ),
         system=RealSystemProbe(),
-        llm=ClaudeCliBackend(
-            workspace / "prompts",
-            models=settings.llm.models,
-            timeout_seconds=settings.llm.timeout_seconds,
-            slots=claude_slots,
-        ),
+        llm=llm,
         videos=videos,
         images=HttpImageDownloader(settings.images.timeout_seconds),
         engine=NlpIngredientEngine(),
@@ -70,12 +91,7 @@ def build_adapters(settings: Settings, workspace: Path) -> Adapters:
         search=DdgsSearch(
             regions=settings.find.regions, min_delay_seconds=settings.find.search_delay_seconds
         ),
-        search_fallback=ClaudeWebSearch(
-            workspace / "prompts",
-            timeout_seconds=settings.llm.timeout_seconds,
-            models=settings.llm.models,
-            slots=claude_slots,
-        ),
+        search_fallback=search_fallback,
         collectors={"youtube": YouTubeCollector(videos, cookiefile=cookies_file(workspace))},
         browser=PlaywrightBrowser(profile_dir(workspace), headless=settings.web.browser_headless),
     )

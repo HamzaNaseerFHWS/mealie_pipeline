@@ -1,6 +1,7 @@
 """The SystemProbe port: what `mp doctor` needs to know about the machine."""
 
 import importlib.metadata
+import json
 import os
 import platform
 import shutil
@@ -17,6 +18,10 @@ class SystemProbe(Protocol):
 
     def claude_auth_status(self) -> str | None:
         """Raw stdout of `claude auth status`, or None if it could not be run."""
+        ...
+
+    def gemini_auth_status(self) -> str | None:
+        """Sanitized JSON status of the Gemini CLI OAuth login, or None if unreadable."""
         ...
 
     def yt_dlp_version(self) -> str | None: ...
@@ -47,6 +52,20 @@ class RealSystemProbe:
     def claude_auth_status(self) -> str | None:
         exe = shutil.which("claude")
         return _run([exe, "auth", "status"]) if exe else None
+
+    def gemini_auth_status(self) -> str | None:
+        if not shutil.which("gemini"):
+            return None
+        home = Path(os.environ.get("GEMINI_CLI_HOME") or Path.home())
+        creds = home / ".gemini" / "oauth_creds.json"
+        if not creds.is_file():
+            return json.dumps({"loggedIn": False})
+        try:
+            data = json.loads(creds.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        logged_in = isinstance(data, dict) and bool(data.get("refresh_token") or data.get("access_token"))
+        return json.dumps({"loggedIn": logged_in, "authMethod": "google" if logged_in else None})
 
     def yt_dlp_version(self) -> str | None:
         try:

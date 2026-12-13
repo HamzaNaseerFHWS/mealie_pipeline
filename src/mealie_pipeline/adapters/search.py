@@ -1,8 +1,8 @@
 """The WebSearch port: a recipe name in, candidate page addresses out (wayfinder 21).
 
-Primary is the `ddgs` library (no key, no account, no Claude usage). The fallback is Claude Code's
-built-in `WebSearch` tool through `claude -p`. Both return only titles and addresses: the pipeline
-fetches and reads the pages itself.
+Primary is the `ddgs` library (no key, no account, no LLM usage). The fallback is the active
+CLI's built-in web search (`google_web_search` via `gemini -p`, or `WebSearch` via `claude -p`).
+Both return only titles and addresses: the pipeline fetches and reads the pages itself.
 """
 
 import threading
@@ -14,7 +14,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from mealie_pipeline.adapters.llm import ClaudeCliBackend, LLMError, UsageLimited
+from mealie_pipeline.adapters.llm import ClaudeCliBackend, GeminiCliBackend, LLMError, UsageLimited
 
 
 class SearchError(Exception):
@@ -120,4 +120,38 @@ class ClaudeWebSearch:
             raise SearchError(f"claude usage limit: {err}") from err
         except (LLMError, ValueError) as err:
             raise SearchError(f"claude WebSearch: {err}") from err
+        return [SearchHit(url=f.url, title=f.title) for f in found.urls[:count] if f.url]
+
+
+class GeminiWebSearch:
+    """`gemini -p --allowed-tools google_web_search` returning `{urls: [{url, title}]}`."""
+
+    def __init__(
+        self,
+        prompts_dir: Path,
+        *,
+        timeout_seconds: float = 300,
+        models: dict[str, str] | None = None,
+        slots: threading.Semaphore | None = None,
+    ):
+        self._backend = GeminiCliBackend(
+            prompts_dir,
+            models=models,
+            timeout_seconds=timeout_seconds,
+            allowed_tools=("google_web_search",),
+            slots=slots,
+        )
+
+    def search(self, query: str, language: str | None = None, count: int = 10) -> list[SearchHit]:
+        prompt = (
+            f"Recipe to find: {query}\nLanguage of the sheet: {language or 'en'}\n"
+            f"Return at most {count} results.\n"
+        )
+        try:
+            raw = self._backend.complete("websearch", prompt, _FoundList.model_json_schema(), "fast")
+            found = _FoundList.model_validate(raw)
+        except UsageLimited as err:
+            raise SearchError(f"gemini usage limit: {err}") from err
+        except (LLMError, ValueError) as err:
+            raise SearchError(f"gemini WebSearch: {err}") from err
         return [SearchHit(url=f.url, title=f.title) for f in found.urls[:count] if f.url]

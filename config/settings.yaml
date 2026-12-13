@@ -18,15 +18,19 @@ run:
   stale_minutes: 30   # a `running` claim older than this (a run that died) is taken over
 
 llm:
-  # Seconds to wait for one `claude -p` call.
+  # Which subscription CLI to use: `gemini` (Google AI Pro) or `claude` (Claude Pro).
+  provider: gemini
+  # Seconds to wait for one CLI call.
   timeout_seconds: 600
-  # Simultaneous `claude -p` processes, whatever the workers (they share one Pro quota).
+  # Simultaneous CLI processes, whatever the workers (they share one subscription quota).
   max_parallel: 2
-  # Which `claude --model` alias each tier uses. Uncomment to override the defaults.
+  # Which `--model` alias each tier uses. Uncomment to override the defaults.
+  # Gemini defaults: fast=flash, strong=pro, strongest=pro
+  # Claude defaults: fast=haiku, strong=sonnet, strongest=opus
   # models:
-  #   fast: haiku
-  #   strong: sonnet
-  #   strongest: opus
+  #   fast: flash
+  #   strong: pro
+  #   strongest: pro
 
 images:
   # Seconds to wait when downloading a thumbnail.
@@ -88,5 +92,5 @@ find:
   accept_lead: 0.1          # ... and this far ahead of the runner-up, else you pick from the top 3
   accept_first_score: 0.9   # a best candidate at least this good is taken even when others tie it (unset = ask)
   min_name_similarity: 0.35 # a page whose recipe name is less alike than this is not a candidate
-  use_claude_fallback: true # claude -p with WebSearch when ddgs fails or finds nothing usable
+  use_claude_fallback: true # CLI web search fallback when ddgs fails or finds nothing usable
   # weights: {name: 0.5, structure: 0.15, completeness: 0.2, language: 0.15}

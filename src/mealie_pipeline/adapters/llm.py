@@ -1,11 +1,13 @@
-"""The LLMBackend port and its `claude -p` implementation (ADR 0002).
+"""The LLMBackend port and its CLI implementations (`gemini -p` and `claude -p`).
 
-The pipeline never calls an API for Claude: it runs the Claude Code CLI on the user's subscription.
-`--bare` is never passed, because it ignores the subscription login.
+The pipeline never calls a paid API key: it runs the CLI on the user's subscription
+(Google AI Pro via `@google/gemini-cli` by default, or Claude Pro via `claude -p`).
 """
 
 import contextlib
 import json
+import os
+import re
 import shutil
 import subprocess
 import threading
@@ -16,7 +18,18 @@ from typing import Any, Literal, Protocol
 Tier = Literal["fast", "strong", "strongest"]
 
 DEFAULT_MODELS: dict[str, str] = {"fast": "haiku", "strong": "sonnet", "strongest": "opus"}
-USAGE_LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "rate_limit")
+GEMINI_DEFAULT_MODELS: dict[str, str] = {"fast": "flash", "strong": "pro", "strongest": "pro"}
+USAGE_LIMIT_MARKERS = (
+    "usage limit",
+    "rate limit",
+    "limit reached",
+    "rate_limit",
+    "resource_exhausted",
+    "quota exceeded",
+    "too many requests",
+    "429",
+)
+_FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL | re.IGNORECASE)
 
 
 class LLMError(Exception):
@@ -120,3 +133,135 @@ class ClaudeCliBackend:
         if not isinstance(structured, dict):
             raise LLMError("claude returned no structured_output (is --json-schema supported?)")
         return structured
+
+
+def _extract_json_object(text: str) -> dict[str, Any]:
+    """Extract a JSON object from a model's text response (handles optional markdown fences)."""
+    stripped = text.strip()
+    candidates: list[str] = [stripped]
+    match = _FENCE_RE.search(stripped)
+    if match:
+        candidates.insert(0, match.group(1).strip())
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(stripped[start : end + 1])
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    raise LLMError(f"gemini returned invalid JSON (expected an object): {stripped[:300]}")
+
+
+class GeminiCliBackend:
+    """Runs `@google/gemini-cli` (`gemini -p`) on the user's Google AI Pro subscription."""
+
+    def __init__(
+        self,
+        prompts_dir: Path,
+        *,
+        models: dict[str, str] | None = None,
+        timeout_seconds: float = 600,
+        executable: str | None = None,
+        allowed_tools: tuple[str, ...] = (),
+        slots: threading.Semaphore | None = None,
+    ):
+        self.prompts_dir = prompts_dir
+        self.models = {**GEMINI_DEFAULT_MODELS, **(models or {})}
+        self.timeout_seconds = timeout_seconds
+        self.executable = executable
+        self.allowed_tools = allowed_tools
+        self.slots = slots  # caps simultaneous `gemini` processes when workers run in parallel
+
+    def build_args(self, exe: str, tier: Tier) -> list[str]:
+        args = [
+            exe,
+            "-p",
+            "Follow the system instructions and respond with ONLY a single valid JSON object.",
+            "--model",
+            self.models[tier],
+            "--output-format",
+            "json",
+        ]
+        if self.allowed_tools:
+            args.extend(["--allowed-tools", ",".join(self.allowed_tools)])
+        return args
+
+    def build_env(self, task: str) -> dict[str, str]:
+        env = dict(os.environ)
+        env["GEMINI_SYSTEM_MD"] = str(self.prompts_dir / f"{task}.md")
+        env["NO_BROWSER"] = "true"
+        return env
+
+    @staticmethod
+    def build_stdin(prompt: str, schema: dict[str, Any]) -> str:
+        return (
+            f"{prompt.rstrip()}\n\n"
+            "---\n"
+            "Output requirement: respond with ONLY a single valid JSON object conforming to this JSON Schema "
+            "(no markdown code fences, no commentary):\n"
+            f"{json.dumps(schema, ensure_ascii=False)}\n"
+        )
+
+    def complete(
+        self, task: str, prompt: str, schema: dict[str, Any], tier: Tier, images: tuple[Path, ...] = ()
+    ) -> dict[str, Any]:
+        if images:
+            raise LLMError("image input is not built yet (it arrives with the OCR phase)")
+        exe = self.executable or shutil.which("gemini")
+        if not exe:
+            raise LLMError("the `gemini` CLI was not found on PATH: run `mp doctor`")
+        stdin_text = self.build_stdin(prompt, schema)
+        try:
+            with self.slots or contextlib.nullcontext():
+                done = subprocess.run(
+                    self.build_args(exe, tier),
+                    input=stdin_text.encode("utf-8"),  # bytes: text mode rewrites line endings on Windows
+                    env=self.build_env(task),
+                    capture_output=True,
+                    timeout=self.timeout_seconds,
+                    check=False,
+                )
+        except subprocess.TimeoutExpired as err:
+            raise LLMError(f"gemini timed out after {self.timeout_seconds:.0f}s") from err
+        except OSError as err:
+            raise LLMError(f"could not run gemini: {err}") from err
+        return self._parse(
+            done.returncode,
+            done.stdout.decode("utf-8", errors="replace"),
+            done.stderr.decode("utf-8", errors="replace"),
+        )
+
+    @staticmethod
+    def _parse(returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
+        payload: Any = None
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            # Some CLI versions print status lines before the JSON envelope.
+            start = stdout.find("{")
+            end = stdout.rfind("}")
+            if start != -1 and end > start:
+                with contextlib.suppress(json.JSONDecodeError):
+                    payload = json.loads(stdout[start : end + 1])
+
+        error_text = ""
+        if isinstance(payload, dict) and payload.get("error"):
+            err = payload["error"]
+            error_text = str(err.get("message") or err) if isinstance(err, dict) else str(err)
+
+        if returncode != 0 or not isinstance(payload, dict) or error_text:
+            detail = (error_text or stderr or stdout).strip()[:500] or f"exit code {returncode}"
+            if any(marker in detail.lower() for marker in USAGE_LIMIT_MARKERS):
+                raise UsageLimited(detail)
+            raise LLMError(f"gemini failed: {detail}")
+
+        response = payload.get("response")
+        if isinstance(response, dict):
+            return response
+        if isinstance(response, str) and response.strip():
+            return _extract_json_object(response)
+        raise LLMError("gemini returned an empty response")

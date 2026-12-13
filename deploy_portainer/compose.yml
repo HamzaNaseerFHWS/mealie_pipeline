@@ -33,15 +33,15 @@ services:
     environment:
       MEALIE_URL: ${MEALIE_URL:-http://host.docker.internal:9000}
       MEALIE_TOKEN: ${MEALIE_TOKEN:?set MEALIE_TOKEN}
-      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       INBOX_API_TOKEN: ${INBOX_API_TOKEN:?set INBOX_API_TOKEN}
       INBOX_URL: http://inbox:8765
       WEB__BROWSER_HEADLESS: "true"
+      NO_BROWSER: "true"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - pipeline-data:/workspace
-      - claude-login:/home/mp/.claude
+      - gemini-login:/home/mp/.gemini
       - imports:/workspace/imports
       - secrets:/workspace/secrets
     stop_grace_period: 10m
@@ -49,6 +49,6 @@ services:
 volumes:
   inbox-data:
   pipeline-data:
-  claude-login:
+  gemini-login:
   imports:
   secrets:

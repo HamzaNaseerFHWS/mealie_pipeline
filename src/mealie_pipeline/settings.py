@@ -31,9 +31,12 @@ class RunSettings(BaseModel):
 
 
 class LlmSettings(BaseModel):
+    provider: Literal["gemini", "claude"] = "gemini"
     timeout_seconds: float = 600
-    max_parallel: int = Field(default=2, ge=1)  # simultaneous `claude -p` processes (one Pro quota)
-    # Overrides of the tier -> `claude --model` alias map: {"fast": "haiku", "strong": "sonnet", ...}.
+    max_parallel: int = Field(default=2, ge=1)  # simultaneous CLI processes (one subscription quota)
+    # Overrides of the tier -> CLI `--model` alias map.
+    # Gemini defaults: {"fast": "flash", "strong": "pro", "strongest": "pro"}.
+    # Claude defaults: {"fast": "haiku", "strong": "sonnet", "strongest": "opus"}.
     models: dict[str, str] = Field(default_factory=dict)
 
 

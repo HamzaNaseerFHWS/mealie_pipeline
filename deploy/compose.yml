@@ -50,11 +50,12 @@ services:
       MEALIE_URL: ${MEALIE_URL:-http://host.docker.internal:9000}
       INBOX_URL: http://inbox:8765
       WEB__BROWSER_HEADLESS: "true"
+      NO_BROWSER: "true"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - pipeline-data:/workspace
-      - claude-login:/home/mp/.claude
+      - gemini-login:/home/mp/.gemini
       - ./imports:/workspace/imports
       - ./secrets:/workspace/secrets
     # `docker compose stop` sends SIGTERM: the worker finishes the item in progress (an extraction can
@@ -64,4 +65,4 @@ services:
 volumes:
   inbox-data:
   pipeline-data:
-  claude-login:
+  gemini-login:

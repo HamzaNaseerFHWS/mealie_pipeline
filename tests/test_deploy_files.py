@@ -15,7 +15,7 @@ def compose() -> dict:
 def test_the_project_has_the_inbox_and_the_pipeline_and_leaves_mealie_alone():
     services = compose()["services"]
     assert set(services) == {"inbox", "pipeline"}
-    assert set(compose()["volumes"]) == {"inbox-data", "pipeline-data", "claude-login"}
+    assert set(compose()["volumes"]) == {"inbox-data", "pipeline-data", "gemini-login"}
 
 
 def test_the_pipeline_reaches_the_bot_by_service_name_and_mealie_through_a_setting():
@@ -24,6 +24,7 @@ def test_the_pipeline_reaches_the_bot_by_service_name_and_mealie_through_a_setti
     assert "host.docker.internal:9000" in pipeline["environment"]["MEALIE_URL"]
     assert "host.docker.internal:host-gateway" in pipeline["extra_hosts"]
     assert pipeline["environment"]["WEB__BROWSER_HEADLESS"] == "true"
+    assert pipeline["environment"]["NO_BROWSER"] == "true"
 
 
 def test_the_bots_port_is_not_published():
@@ -33,7 +34,7 @@ def test_the_bots_port_is_not_published():
 def test_the_volumes_hold_the_data_the_login_and_the_exports():
     mounts = compose()["services"]["pipeline"]["volumes"]
     assert "pipeline-data:/workspace" in mounts
-    assert "claude-login:/home/mp/.claude" in mounts
+    assert "gemini-login:/home/mp/.gemini" in mounts
     assert "./imports:/workspace/imports" in mounts
     assert "inbox-data:/data" in compose()["services"]["inbox"]["volumes"]
 
@@ -54,5 +55,8 @@ def test_deploy_env_and_secrets_are_git_and_docker_ignored():
 
 def test_the_image_never_uses_bare_or_an_api_key():
     dockerfile = (DEPLOY / "Dockerfile.pipeline").read_text(encoding="utf-8")
-    assert "--bare" not in dockerfile and "ANTHROPIC_API_KEY" not in dockerfile
+    assert "--bare" not in dockerfile
+    assert "ANTHROPIC_API_KEY" not in dockerfile
+    assert "GEMINI_API_KEY" not in dockerfile
+    assert "@google/gemini-cli" in dockerfile
     assert 'CMD ["mp", "inbox-worker"]' in dockerfile

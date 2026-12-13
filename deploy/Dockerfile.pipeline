@@ -1,13 +1,13 @@
 # The `pipeline` service: `mp inbox-worker` with everything the laptop has under .tools/
-# (ffmpeg, yt-dlp, the Claude Code CLI, NLTK data, Chrome for the rendered pages). No GPU.
+# (ffmpeg, yt-dlp, the Gemini CLI, NLTK data, Chrome for the rendered pages). No GPU.
 # Build from the repository root: docker compose -f deploy/compose.yml build
 FROM python:3.12-slim-bookworm
 
 # Google Chrome for Playwright (link-in-bio pages, pages that need JavaScript). About 350 MB;
 # build with --build-arg WITH_CHROME=false to leave it out (those pages are then reported, not read).
 ARG WITH_CHROME=true
-# The Claude Code release channel of the native installer: stable or latest (or a version number).
-ARG CLAUDE_VERSION=stable
+# The `@google/gemini-cli` npm dist-tag or version to install.
+ARG GEMINI_CLI_VERSION=latest
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -16,13 +16,16 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     NLTK_DATA=/usr/share/nltk_data \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
-    CLAUDE_CONFIG_DIR=/home/mp/.claude \
-    DISABLE_AUTOUPDATER=1 \
+    NO_BROWSER=true \
     PATH=/opt/venv/bin:/home/mp/.local/bin:$PATH
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg tini \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg gnupg tini \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && npm install -g "@google/gemini-cli@${GEMINI_CLI_VERSION}" \
+    && gemini --version \
+    && rm -rf /var/lib/apt/lists/* /root/.npm
 
 RUN pip install --no-cache-dir uv==0.11.32
 
@@ -43,13 +46,10 @@ RUN if [ "$WITH_CHROME" = "true" ]; then playwright install --with-deps chrome; 
 
 COPY deploy/entrypoint.sh /usr/local/bin/mp-entrypoint
 RUN chmod 755 /usr/local/bin/mp-entrypoint \
-    && mkdir -p /workspace /home/mp/.claude \
+    && mkdir -p /workspace /home/mp/.gemini \
     && chown -R mp:mp /workspace /home/mp
 
 USER mp
-# The native installer puts `claude` in ~/.local/bin. The login itself lives in the claude-login
-# volume (CLAUDE_CONFIG_DIR) or comes from CLAUDE_CODE_OAUTH_TOKEN: never in the image.
-RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION" && claude --version
 
 WORKDIR /workspace
 ENTRYPOINT ["tini", "--", "mp-entrypoint"]

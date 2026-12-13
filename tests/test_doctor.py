@@ -13,7 +13,15 @@ TOKEN = "test-token-1234567890"
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
-    for name in ("MEALIE_URL", "MEALIE_TOKEN", "OPENAI_API_KEY", "OPENAI_MAX_USD"):
+    for name in (
+        "MEALIE_URL",
+        "MEALIE_TOKEN",
+        "OPENAI_API_KEY",
+        "OPENAI_MAX_USD",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "LLM__PROVIDER",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -47,7 +55,7 @@ def test_all_green_lists_every_check_and_exits_zero(workspace, mealie, system):
     for expected in (
         "[ OK ] Python 3.12.4",
         "[ OK ] ffmpeg",
-        "[ OK ] claude CLI: logged in with a subscription (claude.ai)",
+        "[ OK ] gemini CLI: logged in with Google account (OAuth)",
         "[ OK ] Playwright Chrome",
         "[ OK ] yt-dlp 2025.01.01",
         "[ OK ] Mealie reachable at http://fake-mealie:9000: v3.22.0",
@@ -84,7 +92,35 @@ def test_bad_token_fails_with_a_fix_hint_and_never_prints_the_token(workspace, m
     assert TOKEN not in result.output
 
 
-def test_missing_claude_cli_fails_with_a_login_hint(workspace, mealie, system):
+def test_missing_gemini_cli_fails_with_a_login_hint(workspace, mealie, system):
+    system.executables.pop("gemini")
+
+    result = doctor(workspace, mealie, system)
+
+    assert result.exit_code == 1
+    assert "[FAIL] gemini CLI: not found on PATH" in result.output
+    assert "@google/gemini-cli" in result.output
+
+
+def test_gemini_not_logged_in_fails_with_a_login_hint(workspace, mealie, system):
+    system.gemini_status = '{"loggedIn": false}'
+
+    result = doctor(workspace, mealie, system)
+
+    assert result.exit_code == 1
+    assert "[FAIL] gemini CLI" in result.output
+    assert "Login with Google" in result.output
+
+
+def test_gemini_api_key_in_environment_fails_the_gemini_check():
+    from mealie_pipeline.doctor import _gemini
+
+    check = _gemini(FakeSystemProbe(), {"GEMINI_API_KEY": "AIza-fake"})
+    assert check.status == "fail" and "GEMINI_API_KEY" in check.detail
+
+
+def test_missing_claude_cli_fails_with_a_login_hint(workspace, mealie, system, monkeypatch):
+    monkeypatch.setenv("LLM__PROVIDER", "claude")
     system.executables.pop("claude")
 
     result = doctor(workspace, mealie, system)
@@ -94,7 +130,8 @@ def test_missing_claude_cli_fails_with_a_login_hint(workspace, mealie, system):
     assert "run `claude` once and log in" in result.output
 
 
-def test_claude_logged_in_with_an_api_key_is_rejected(workspace, mealie, system):
+def test_claude_logged_in_with_an_api_key_is_rejected(workspace, mealie, system, monkeypatch):
+    monkeypatch.setenv("LLM__PROVIDER", "claude")
     system.claude_status = '{"loggedIn": true, "authMethod": "api_key"}'
 
     result = doctor(workspace, mealie, system)

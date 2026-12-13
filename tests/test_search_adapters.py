@@ -6,10 +6,18 @@ from pathlib import Path
 import pytest
 
 from mealie_pipeline.adapters.fake_search import FakeWebSearch
-from mealie_pipeline.adapters.search import ClaudeWebSearch, DdgsSearch, SearchError, SearchHit, WebSearch
+from mealie_pipeline.adapters.search import (
+    ClaudeWebSearch,
+    DdgsSearch,
+    GeminiWebSearch,
+    SearchError,
+    SearchHit,
+    WebSearch,
+)
 from tests.test_claude_cli_backend import stub  # noqa: F401  (the stub `claude` executable fixture)
+from tests.test_gemini_cli_backend import gemini_stub  # noqa: F401  (the stub `gemini` executable fixture)
 
-__all__ = ["stub"]
+__all__ = ["gemini_stub", "stub"]
 
 RECORDED = json.loads((Path(__file__).parent / "fixtures" / "ddgs_results.json").read_text(encoding="utf-8"))
 KARAHI = SearchHit("https://www.example-kitchen.com/chicken-karahi/", "Authentic Chicken Karahi Recipe")
@@ -28,8 +36,8 @@ class RecordedDdgs:
         return self.results
 
 
-@pytest.fixture(params=["fake", "ddgs", "claude"])
-def adapter(request, stub, tmp_path):  # noqa: F811
+@pytest.fixture(params=["fake", "ddgs", "claude", "gemini"])
+def adapter(request, stub, gemini_stub, tmp_path):  # noqa: F811
     """`(search, set_outcome)`: `set_outcome("hits" | "empty" | "error")` scripts the next search."""
     kind = request.param
     if kind == "fake":
@@ -47,6 +55,17 @@ def adapter(request, stub, tmp_path):  # noqa: F811
         def script(outcome):
             client.results = RECORDED if outcome == "hits" else []
             client.error = RuntimeError("202 Ratelimit") if outcome == "error" else None
+
+        return search, script
+    if kind == "gemini":
+        search = GeminiWebSearch(tmp_path / "prompts")
+
+        def script(outcome):
+            if outcome == "error":
+                gemini_stub.reply({"error": {"message": "boom"}}, exit_code=1)
+            else:
+                urls = [{"url": KARAHI.url, "title": KARAHI.title}] if outcome == "hits" else []
+                gemini_stub.reply({"response": json.dumps({"urls": urls})})
 
         return search, script
     search = ClaudeWebSearch(tmp_path / "prompts")
@@ -154,6 +173,25 @@ def test_claude_search_turns_a_usage_limit_into_a_search_error(stub, tmp_path): 
 
     with pytest.raises(SearchError, match="usage limit"):
         ClaudeWebSearch(tmp_path / "prompts").search("q", "en")
+
+
+def test_gemini_search_runs_with_google_web_search_tool(gemini_stub, tmp_path):  # noqa: F811
+    gemini_stub.reply({"response": json.dumps({"urls": []})})
+
+    GeminiWebSearch(tmp_path / "prompts").search("Linsensuppe Rezept", "de", 5)
+
+    recorded = gemini_stub.recorded()
+    argv = recorded["argv"]
+    assert argv[argv.index("--allowed-tools") + 1] == "google_web_search"
+    assert recorded["system_md"] == str(tmp_path / "prompts" / "websearch.md")
+    assert "Linsensuppe Rezept" in recorded["stdin"] and "at most 5" in recorded["stdin"]
+
+
+def test_gemini_search_turns_a_usage_limit_into_a_search_error(gemini_stub, tmp_path):  # noqa: F811
+    gemini_stub.reply({"error": {"message": "429 RESOURCE_EXHAUSTED"}}, exit_code=1)
+
+    with pytest.raises(SearchError, match="usage limit"):
+        GeminiWebSearch(tmp_path / "prompts").search("q", "en")
 
 
 def test_the_websearch_prompt_exists():
